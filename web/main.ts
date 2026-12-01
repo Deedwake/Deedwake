@@ -27,7 +27,7 @@ const scene = repair
   : `<div class="scene" role="img" aria-label="${configured ? 'Mara and Sela are at the convoy gate and road. Ivo runs the depot.' : 'Mara watches the gate. Sela travels the convoy road. Ivo runs the depot.'}"><span><b>01 / GATE</b><i aria-hidden="true">○<br>╱│╲<br>╱ ╲</i>Mara</span><span><b>02 / ROAD</b><i aria-hidden="true">▱ ▱ ▱<br>─────────<br>○</i>Sela</span><span><b>03 / DEPOT</b><i aria-hidden="true">⌂<br>○<br>╱│╲</i>Ivo</span></div>`;
 root.innerHTML = `<header><p class="eyebrow">DEEDWAKE · ${repair ? 'THE REPAIR CAFÉ' : 'THE GATE RECEIPT'}${studyTrial ? ` · STUDY ${studyTrial}` : trial === 'A' || trial === 'B' ? ` · TRIAL ${trial}` : ''}</p><h1>${repair ? 'A second chance.' : studyPage || configured ? 'The gate receipt.' : 'An incomplete account.'}</h1><p class="intro">${repair ? 'One donated appliance. Three desks. Reports travel before decisions change.' : 'One convoy. Three people. A chance to set the record right.'}</p>${trial || studyPage ? '' : `<a class="example-link" href="${repair ? '/' : '/repair.html'}">${repair ? 'Play the gate receipt' : 'Visit the repair café'} →</a>`}</header>
 ${scene}
-<div class="time"><p id="clock">Fictional time: loading…</p><p class="hint">Only “Advance fictional time” moves the clock. Reading and other choices take no time.</p></div>
+<div class="time"><p id="clock" role="status">Fictional time: loading…</p><p class="hint">Only “Advance fictional time” moves the clock. Reading and other choices take no time.</p></div>
 <p id="status" role="status" aria-live="polite">Loading the Rust simulation…</p>
 <section aria-labelledby="encounter-heading"><h2 id="encounter-heading">Your encounter</h2><p id="response" aria-live="polite" aria-atomic="true"></p></section>
 <nav id="choices" aria-label="Your choices"></nav>
@@ -189,7 +189,9 @@ function render(): void {
   const checkpoint = fixture instanceof CheckpointSession ? fixture : undefined;
   const developerText = developer ? fixture.developerTrace() : undefined;
   const developerInspection = inspection && fixture instanceof Repair ? fixture.developerInspection() : undefined;
-  clock.textContent = `Fictional time: hour ${view.time}`;
+  const time = `Fictional time: hour ${view.time}`;
+  // Same-hour actions must not reannounce the clock.
+  if (clock.textContent !== time) clock.textContent = time;
   response.textContent = view.dialogue;
   view.choices.forEach((choice, index) => {
     buttons[index]!.textContent = choice.label;
