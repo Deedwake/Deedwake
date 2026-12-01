@@ -73,3 +73,20 @@ independent proof that the participant understood the route beforehand.
 Report concrete observations and uncertainty. Automated correctness checks and
 positive participant feedback answer different questions; neither is a complete
 usability or player-value evaluation.
+
+## Convoy trial observation
+
+Use a built browser package and open the two ordinary trial pages in fresh tabs.
+Record the commit, browser, OS, trial order, input method, and screen reader
+(if used). Keep player-facing observations separate from developer traces.
+
+| Observation | Trial A | Trial B |
+| --- | --- | --- |
+| Initial fictional hour shown | | |
+| Advance time by keyboard twice; record each hour, focus and spoken text | | |
+| Read the journal or choose a non-time action; note any repeat of the clock announcement | | |
+| Restart; record the hour and whether focus stayed usable | | |
+| Player account: what changed, why, and what they would do next | | |
+
+An accessibility-tree check can establish a status role, but does not establish
+what a screen reader actually spoke. Mark unobserved speech as not tested.
