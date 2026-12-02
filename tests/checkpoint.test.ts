@@ -361,3 +361,28 @@ test('without Web Crypto ordinary play and plain Convoy/Repair loading remain av
     else Reflect.deleteProperty(globalThis, 'crypto');
   }
 });
+
+test('dispatch pending and missed history survive checkpoint replay without changing legacy conditions', async () => {
+  const bytes = await readFile(new URL('../public/convoy.wasm', import.meta.url));
+  const start = await CheckpointSession.fromBytes(bytes, 'dispatch');
+  for (const action of [1, 6, 6, 6, 5, 3] as const) assert.equal(start.act(action), 0);
+  const pending = new Blob([start.saveCheckpoint()]);
+  const restored = await CheckpointSession.fromBytes(bytes, 'dispatch');
+  await restored.loadCheckpoint(pending);
+  assert.deepEqual(restored.snapshot(), start.snapshot());
+  for (const action of [6, 6, 6, 5, 7] as const) {
+    assert.equal(restored.act(action), 0);
+    assert.equal(start.act(action), 0);
+  }
+  assert.deepEqual(restored.snapshot(), start.snapshot());
+  assert.ok(restored.snapshot().journal.includes('The last wagon left without the convoy.'));
+  assert.ok(restored.snapshot().journal.includes('The convoy booked the next wagon.'));
+  assert.equal(restored.act(7), 1);
+  const completed = new Blob([restored.saveCheckpoint()]);
+  await restored.loadCheckpoint(completed);
+  assert.deepEqual(restored.snapshot(), start.snapshot());
+  assert.equal(restored.act(7), 1);
+  const current = await CheckpointSession.fromBytes(bytes, 'current');
+  await assert.rejects(current.loadCheckpoint(pending), /different convoy condition/);
+  assert.ok(current.snapshot().choices.every(choice => choice.id !== 7));
+});

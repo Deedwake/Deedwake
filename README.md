@@ -944,3 +944,17 @@ checkpoints and native Repair formats remain separate and unchanged.
 For the bounded macOS ARM/APFS support and distinct Darwin diagnostic profile, see
 [macOS ARM qualification](docs/macos-arm-qualification.md). Filesystem mode bits
 on an ownership-disabled volume do not establish other-user access denial.
+
+### The last wagon
+
+Open `/dispatch.html` for a separate playtest. If Ivo refuses loading on a
+visit, the last wagon leaves two fictional hours later. A correction that
+restores service **before** departure keeps the slot; a correction that
+arrives at departure or later still restores service but cannot undo the
+missed wagon. Return to Ivo to learn what happened. After service is restored,
+ask Ivo to book the next wagon if you missed the first. The missed departure
+stays in the journal.
+
+Download and load checkpoints on that same page and build. They replay the
+same accepted choices, including a pending departure or a completed rebooking.
+This scenario is not part of the A/B trials or native configured snapshots.

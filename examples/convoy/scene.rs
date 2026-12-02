@@ -46,6 +46,7 @@ impl ProviderDelivery {
 pub enum Condition {
     Current = 1,
     Control = 2,
+    Dispatch = 3,
 }
 impl Condition {
     pub fn from_id(id: u32) -> Option<Self> {
@@ -63,13 +64,13 @@ impl Condition {
     }
     pub fn intermediary_delay(self) -> u32 {
         match self {
-            Self::Current => 1,
+            Self::Current | Self::Dispatch => 1,
             Self::Control => 3,
         }
     }
     fn intermediary_duration(self) -> &'static str {
         match self {
-            Self::Current => "one fictional hour",
+            Self::Current | Self::Dispatch => "one fictional hour",
             Self::Control => "three fictional hours",
         }
     }
@@ -263,6 +264,17 @@ fn service_policy(
     ))
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Dispatch {
+    #[default]
+    Unscheduled,
+    Pending(u64),
+    Kept,
+    Missed,
+    Learned,
+    Rebooked,
+}
+
 pub struct Convoy {
     pub(crate) condition: Condition,
     pub(crate) study: Option<Study>,
@@ -277,6 +289,7 @@ pub struct Convoy {
     pub(crate) release: Option<RecordId>,
     pub(crate) service_decision: Option<ActionId>,
     pub(crate) refused: bool,
+    pub(crate) dispatch: Dispatch,
     pub(crate) journal: Vec<String>,
     pub(crate) dialogue: String,
 }
@@ -286,7 +299,7 @@ impl Convoy {
     }
     pub fn with_condition(condition: Condition) -> Self {
         Self { condition, study: None, config: None, facts: BTreeMap::new(), verification: None, core: Core::new(128), held: false, access: true, report: None, hold: None,
-            release: None, service_decision: None, refused: false, journal: vec![],
+            release: None, service_decision: None, refused: false, dispatch: Dispatch::Unscheduled, journal: vec![],
             dialogue: "At the gate, a load strap looks loose. Mara watches across the road. Ivo runs the depot; Sela is a trusted intermediary. Hold the convoy to check the strap, then follow the account to the depot.".into() }
     }
     pub fn with_study(study: Study) -> Self {
@@ -537,6 +550,10 @@ impl Convoy {
     }
     fn settle(&mut self, time: u64) {
         self.core.advance_to(time).unwrap();
+        // A correction must arrive before departure; a tie cannot undo it.
+        if matches!(self.dispatch, Dispatch::Pending(due) if time >= due) {
+            self.dispatch = Dispatch::Missed;
+        }
         if !self.provider_can_execute() {
             return;
         }
@@ -573,6 +590,9 @@ impl Convoy {
                 id
             };
             self.access = operation != ServiceOperation::Restrict;
+            if self.access && matches!(self.dispatch, Dispatch::Pending(_)) {
+                self.dispatch = Dispatch::Kept;
+            }
             let outcome = self
                 .core
                 .confirm(id, operation.description().into())
@@ -841,6 +861,28 @@ impl Convoy {
         }
         if !self.access {
             self.refused = true;
+            if self.condition == Condition::Dispatch && self.dispatch == Dispatch::Unscheduled {
+                let due = self.core.time() + 2;
+                self.dispatch = Dispatch::Pending(due);
+                message.push_str(&format!(" The last wagon leaves at hour {due}."));
+            } else if let Dispatch::Pending(due) = self.dispatch {
+                message.push_str(&format!(" The last wagon leaves at hour {due}."));
+            }
+        }
+        let note = match self.dispatch {
+            Dispatch::Kept => "The convoy kept its wagon slot.",
+            Dispatch::Missed | Dispatch::Learned => {
+                self.dispatch = Dispatch::Learned;
+                "The last wagon left without the convoy."
+            }
+            _ => "",
+        };
+        if !note.is_empty() {
+            if !self.journal.iter().any(|entry| entry == note) {
+                self.journal.push(note.into());
+            }
+            message.push(' ');
+            message.push_str(note);
         }
         self.core.observe(PLAYER, message.clone());
         if !self.journal.contains(&message) {
@@ -865,6 +907,7 @@ impl Convoy {
             3 => self.held,
             4 => self.release.is_some() && self.verification.is_none(),
             6 => self.time() < 1000,
+            7 => self.access && self.dispatch == Dispatch::Learned,
             _ => false,
         }
     }
@@ -906,6 +949,11 @@ impl Convoy {
                 self.dialogue =
                     "One fictional hour passes. Return to Ivo to learn his current response."
                         .into();
+            }
+            7 => {
+                self.dispatch = Dispatch::Rebooked;
+                self.dialogue = "Ivo: I booked the convoy on the next wagon. The last wagon still left without you.".into();
+                self.journal.push("The convoy booked the next wagon.".into());
             }
             _ => unreachable!(),
         }
@@ -1815,6 +1863,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn dispatch_deadline_is_strict_and_rebooking_keeps_missed_history() {
+        for (handoff_hour, missed) in [(Some(3), false), (Some(4), true), (None, true)] {
+            let mut scene = Convoy::with_condition(Condition::Dispatch);
+            perform(&mut scene, &[1, 6, 6, 6, 5, 3]);
+            assert_eq!(scene.dispatch, Dispatch::Pending(5));
+            assert!(scene.journal.iter().any(|entry| entry.contains("leaves at hour 5")));
+            assert!(!scene.enabled(7));
+            for hour in 3..=5 {
+                if handoff_hour == Some(hour) {
+                    perform(&mut scene, &[4]);
+                }
+                perform(&mut scene, &[6]);
+            }
+            assert!(!scene.journal.iter().any(|entry| entry.contains("left without")));
+            assert!(!scene.enabled(7));
+            perform(&mut scene, &[5]);
+            assert_eq!(scene.journal.iter().any(|entry| entry.contains("left without")), missed);
+            assert_eq!(scene.enabled(7), missed);
+            if missed {
+                perform(&mut scene, &[7, 5, 6]);
+                assert_eq!(scene.act(7), 1);
+                assert_eq!(scene.journal.iter().filter(|entry| entry.as_str() == "The last wagon left without the convoy.").count(), 1);
+                assert!(scene.journal.iter().any(|entry| entry == "The convoy booked the next wagon."));
+            } else {
+                assert!(scene.journal.iter().any(|entry| entry == "The convoy kept its wagon slot."));
+            }
+            perform(&mut scene, &[0]);
+            assert_eq!(scene.condition(), Condition::Dispatch);
+            assert_eq!(scene.dispatch, Dispatch::Unscheduled);
+            assert!(scene.journal.is_empty());
+        }
+    }
+
     fn assert_same_replay_state(replayed: &Convoy, uninterrupted: &Convoy) {
         assert_eq!(
             (
@@ -2098,7 +2180,7 @@ mod tests {
                 assert_eq!(scene.output(field), fresh.output(field));
             }
         }
-        for invalid in [0, 3, u32::MAX] {
+        for invalid in [0, 3, 4, u32::MAX] {
             assert_eq!(Condition::from_id(invalid), None);
         }
     }

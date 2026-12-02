@@ -111,9 +111,33 @@ pub extern "C" fn dw_convoy_select(id: u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn dw_convoy_dispatch_init() -> u32 {
+    bridge::replace(Fixture::with_condition(scene::Condition::Dispatch));
+    0
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dw_convoy_dispatch(field: u32) -> u32 {
+    bridge::inspect(|fixture| {
+        if fixture.condition() != scene::Condition::Dispatch {
+            return u32::MAX;
+        }
+        match field {
+            0 => 1,
+            1 => fixture.condition().routine_delay(),
+            2 => fixture.condition().intermediary_delay(),
+            _ => u32::MAX,
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn dw_convoy_condition(field: u32) -> u32 {
     bridge::inspect(|fixture| {
-        if fixture.study().is_some() || fixture.config().is_some() {
+        if fixture.study().is_some()
+            || fixture.config().is_some()
+            || fixture.condition() == scene::Condition::Dispatch
+        {
             u32::MAX
         } else {
             match field {
@@ -388,6 +412,26 @@ mod tests {
     }
 
     #[test]
+    fn dispatch_uses_a_separate_opt_in_without_extending_legacy_selection() {
+        bridge::dw_init();
+        assert_eq!(dw_convoy_dispatch(0), u32::MAX);
+        assert_eq!(dw_convoy_dispatch_init(), 0);
+        assert_eq!(dw_convoy_dispatch(0), 1);
+        assert_eq!(dw_convoy_dispatch(1), 3);
+        assert_eq!(dw_convoy_dispatch(2), 1);
+        assert_eq!(dw_convoy_dispatch(3), u32::MAX);
+        assert_eq!(dw_convoy_condition(1), u32::MAX);
+        for invalid in [0, 3, 4, 77, u32::MAX] {
+            assert_eq!(dw_convoy_select(invalid), 1);
+            assert_eq!(dw_convoy_dispatch(0), 1);
+        }
+        assert_eq!(bridge::dw_act(0), 0);
+        assert_eq!(dw_convoy_dispatch(0), 1);
+        assert_eq!(dw_convoy_select(2), 0);
+        assert_eq!(dw_convoy_dispatch(0), u32::MAX);
+    }
+
+    #[test]
     fn condition_selection_reset_and_invalid_selection_are_explicit() {
         assert_eq!(bridge::dw_version(), 1);
         bridge::dw_init();
@@ -404,7 +448,7 @@ mod tests {
             assert_eq!(bridge::dw_act(1), 0);
             assert_eq!(bridge::dw_act(6), 0);
             let before = outputs();
-            for invalid in [0, 3, u32::MAX] {
+            for invalid in [0, 3, 4, u32::MAX] {
                 assert_eq!(dw_convoy_select(invalid), 1);
                 assert_eq!(outputs(), before);
                 assert_eq!(bridge::dw_time(), 1);
