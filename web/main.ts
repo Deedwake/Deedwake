@@ -197,11 +197,16 @@ function render(): void {
     buttons[index]!.textContent = choice.label;
     buttons[index]!.disabled = failed || studyLoading || Boolean(checkpoint?.busy) || !choice.enabled;
   });
-  journal.replaceChildren(...view.journal.map(fact => {
+  // Preserve historical entries when a choice leaves them unchanged.
+  let retained = 0;
+  while (retained < view.journal.length &&
+         journal.children[retained]?.textContent === view.journal[retained]) retained++;
+  while (journal.children.length > retained) journal.lastElementChild!.remove();
+  for (const fact of view.journal.slice(retained)) {
     const item = document.createElement('li');
     item.textContent = fact;
-    return item;
-  }));
+    journal.append(item);
+  }
   emptyJournal.hidden = view.journal.length > 0;
   restart.disabled = failed || studyLoading || Boolean(checkpoint?.busy);
   if (checkpointSave && checkpointLoad && checkpointFile && checkpointLimit) {
