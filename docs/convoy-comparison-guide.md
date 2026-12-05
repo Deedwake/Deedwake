@@ -90,3 +90,27 @@ Record the commit, browser, OS, trial order, input method, and screen reader
 
 An accessibility-tree check can establish a status role, but does not establish
 what a screen reader actually spoke. Mark unobserved speech as not tested.
+
+## Spoken checkpoint and encounter acceptance
+
+Run this separately from participant trials. Use the ordinary pages of the
+exact build under review, with a desktop browser, keyboard and screen reader.
+Record the browser, OS, screen reader and verbosity settings. Start each route
+fresh; record the actual spoken status, encounter text and focus destination,
+not just what appears on screen.
+
+| Step | Expected observation |
+| --- | --- |
+| On either trial page, tab to **Advance fictional time** and activate it twice using the keyboard. | The clock announces each new hour once. After the first advance, if the encounter changes, note the new text. On the second, unchanged encounter text is not announced again. The enabled advance button keeps focus. |
+| On the ordinary convoy page open **Choose a checkpoint file**, then cancel the native picker without selecting a file. | Focus returns to the file input. Fictional time, encounter and journal do not change. |
+| In **The last wagon** (`/dispatch.html`), hold the convoy, advance three hours, visit Ivo, then release the convoy. Download a checkpoint at this point. | It is hour 3; the refusal is in the journal and the departure is pending. Saving announces that a download was requested, not that a file was guaranteed to be written. |
+| Open the file input with the keyboard, select that checkpoint, then activate **Load file · replace session**. | The load announces success and focus resumes at an enabled story choice, or Restart if none are available. Time is still hour 3, with the same encounter and journal. Unchanged encounter text is not announced again just because the checkpoint loaded. |
+| Advance three hours without using Sela, visit Ivo and book the next wagon. Download the completed checkpoint, restart, and reload that completed checkpoint. | The missed departure and rebooking remain in the journal. The original missed departure is not rewritten, and the next wagon cannot be booked twice. |
+| From the dispatch page, select a checkpoint from the ordinary non-dispatch convoy and activate **Load file · replace session**. | An announced error says the current session was preserved. Focus returns to the file input if it was displaced during load; hour, encounter and journal remain unchanged. |
+
+For a load that is visibly pending, deliberately move focus to a different
+control in the page and verify load completion does not take it back. If the
+load finishes before you can move focus, mark only this timing case
+**Inconclusive**. Mark the speech or native picker case **Untested** if it
+was not observed. Automated DOM, Wasm and focus-helper tests do not count as
+spoken or native-picker acceptance.
