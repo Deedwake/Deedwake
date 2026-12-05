@@ -4,6 +4,7 @@ import { STUDY_CONDITIONS, StudyConvoy, loadStudyConvoy } from './study.ts';
 import type { StudyCondition } from './study.ts';
 import { CheckpointSession, loadCheckpointConvoy } from './checkpoint.ts';
 import { restoreCheckpointFocus } from './checkpoint-focus.ts';
+import { updateLiveText } from './live-text.ts';
 import { ACTIONS as REPAIR_ACTIONS, Repair, loadRepair } from './repair.ts';
 import { renderRepairInspection } from './inspection.ts';
 import { DEVELOPER_CASES, renderDeveloperCheck } from './checks.ts';
@@ -191,9 +192,9 @@ function render(): void {
   const developerText = developer ? fixture.developerTrace() : undefined;
   const developerInspection = inspection && fixture instanceof Repair ? fixture.developerInspection() : undefined;
   const time = `Fictional time: hour ${view.time}`;
-  // Same-hour actions must not reannounce the clock.
-  if (clock.textContent !== time) clock.textContent = time;
-  response.textContent = view.dialogue;
+  // Do not reannounce unchanged time or dialogue on a render.
+  updateLiveText(clock, time);
+  updateLiveText(response, view.dialogue);
   view.choices.forEach((choice, index) => {
     buttons[index]!.textContent = choice.label;
     buttons[index]!.disabled = failed || studyLoading || Boolean(checkpoint?.busy) || !choice.enabled;
