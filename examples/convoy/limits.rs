@@ -292,6 +292,7 @@ mod tests {
             hold: scene.hold,
             release: scene.release,
             service_decision: scene.service_decision,
+            dispatch: scene.dispatch,
             refused: scene.refused,
             journal: scene.journal.clone(),
             dialogue: scene.dialogue.clone(),

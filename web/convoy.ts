@@ -1,6 +1,6 @@
 import { Fixture, loadFixture } from './fixture.ts';
 export type { Action } from './fixture.ts';
-export type ConvoyCondition = 'current' | 'control';
+export type ConvoyCondition = 'current' | 'control' | 'dispatch';
 
 export const ACTIONS = [
   { id: 1, label: 'Hold convoy · check strap' },
@@ -11,13 +11,32 @@ export const ACTIONS = [
   { id: 6, label: 'Advance fictional time · 1 hour' },
 ] as const;
 
+export const DISPATCH_ACTIONS = [...ACTIONS, { id: 7, label: 'Ask Ivo to book the next wagon' }] as const;
+
+function convoyTimings(routine: number, intermediary: number) {
+  for (const value of [routine, intermediary]) {
+    if (!Number.isInteger(value) || value < 1 || value > 1000) throw new Error('Invalid Wasm convoy condition timing.');
+  }
+  return { routine, intermediary };
+}
+
 export class Convoy extends Fixture {
   #timings?: { routine: number; intermediary: number };
 
   constructor(instance: WebAssembly.Instance, condition?: ConvoyCondition) {
-    if (condition !== undefined && condition !== 'current' && condition !== 'control') throw new Error('Invalid convoy condition.');
-    super(instance, ACTIONS);
+    if (condition !== undefined && condition !== 'current' && condition !== 'control' && condition !== 'dispatch') throw new Error('Invalid convoy condition.');
+    super(instance, condition === 'dispatch' ? DISPATCH_ACTIONS : ACTIONS);
     if (condition === undefined) return;
+    if (condition === 'dispatch') {
+      const initialize = instance.exports.dw_convoy_dispatch_init;
+      const inspect = instance.exports.dw_convoy_dispatch;
+      if (typeof initialize !== 'function' || initialize.length !== 0 || typeof inspect !== 'function' || inspect.length !== 1) {
+        throw new Error('Missing or incompatible Wasm wagon dispatch capability.');
+      }
+      if (initialize() !== 0 || inspect(0) !== 1) throw new Error('Unsupported Wasm wagon dispatch capability; expected 1.');
+      this.#timings = convoyTimings(inspect(1), inspect(2));
+      return;
+    }
     const select = instance.exports.dw_convoy_select;
     const inspect = instance.exports.dw_convoy_condition;
     for (const [name, value] of [['dw_convoy_select', select], ['dw_convoy_condition', inspect]] as const) {
@@ -28,16 +47,12 @@ export class Convoy extends Fixture {
       if (read(0) !== 1) throw new Error('Unsupported Wasm convoy condition version; expected 1.');
       const id = read(1);
       if (id !== 1 && id !== 2) throw new Error('Invalid Wasm convoy condition id.');
-      const routine = read(2);
-      const intermediary = read(3);
-      for (const value of [routine, intermediary]) {
-        if (!Number.isInteger(value) || value < 1 || value > 1000) throw new Error('Invalid Wasm convoy condition timing.');
-      }
+      const timings = convoyTimings(read(2), read(3));
       for (const field of [4, 0xffff_ffff]) {
         const value = read(field);
         if (value !== -1 && value !== 0xffff_ffff) throw new Error('Invalid Wasm convoy condition bounds.');
       }
-      return { id, routine, intermediary };
+      return { id, ...timings };
     };
     metadata();
     const id = condition === 'current' ? 1 : 2;

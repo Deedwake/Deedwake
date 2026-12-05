@@ -1,4 +1,4 @@
-import { ACTIONS as CONVOY_ACTIONS, loadConvoy } from './convoy.ts';
+import { ACTIONS as CONVOY_ACTIONS, DISPATCH_ACTIONS, loadConvoy } from './convoy.ts';
 import { CapacityError, ConfiguredConvoy, loadConfiguredConvoy } from './configured.ts';
 import { STUDY_CONDITIONS, StudyConvoy, loadStudyConvoy } from './study.ts';
 import type { StudyCondition } from './study.ts';
@@ -21,11 +21,12 @@ const studyTrial = document.body.dataset.studyTrial;
 if (studyTrial !== undefined && !['A', 'B', 'C', 'D'].includes(studyTrial)) throw new Error('Invalid study trial label.');
 const developer = document.body.dataset.developer === 'true';
 const checkpointPage = !repair && !trial && !developer && !studyPage;
-const actions = repair ? REPAIR_ACTIONS : CONVOY_ACTIONS;
+const condition = document.body.dataset.convoyCondition;
+const actions = repair ? REPAIR_ACTIONS : condition === 'dispatch' ? DISPATCH_ACTIONS : CONVOY_ACTIONS;
 const scene = repair
   ? '<div class="scene" role="img" aria-label="Intake receives reports. The technician inspects and repairs. Collection receives ready notices."><span><b>01 / INTAKE</b><i aria-hidden="true">▤<br>↓<br>○</i>Reports &amp; questions</span><span><b>02 / WORKBENCH</b><i aria-hidden="true">♧<br>─────────<br>⚒</i>Inspection &amp; repair</span><span><b>03 / COLLECTION</b><i aria-hidden="true">▣<br>↓<br>⌂</i>Ready notices</span></div>'
   : `<div class="scene" role="img" aria-label="${configured ? 'Mara and Sela are at the convoy gate and road. Ivo runs the depot.' : 'Mara watches the gate. Sela travels the convoy road. Ivo runs the depot.'}"><span><b>01 / GATE</b><i aria-hidden="true">○<br>╱│╲<br>╱ ╲</i>Mara</span><span><b>02 / ROAD</b><i aria-hidden="true">▱ ▱ ▱<br>─────────<br>○</i>Sela</span><span><b>03 / DEPOT</b><i aria-hidden="true">⌂<br>○<br>╱│╲</i>Ivo</span></div>`;
-root.innerHTML = `<header><p class="eyebrow">DEEDWAKE · ${repair ? 'THE REPAIR CAFÉ' : 'THE GATE RECEIPT'}${studyTrial ? ` · STUDY ${studyTrial}` : trial === 'A' || trial === 'B' ? ` · TRIAL ${trial}` : ''}</p><h1>${repair ? 'A second chance.' : studyPage || configured ? 'The gate receipt.' : 'An incomplete account.'}</h1><p class="intro">${repair ? 'One donated appliance. Three desks. Reports travel before decisions change.' : 'One convoy. Three people. A chance to set the record right.'}</p>${trial || studyPage ? '' : `<a class="example-link" href="${repair ? '/' : '/repair.html'}">${repair ? 'Play the gate receipt' : 'Visit the repair café'} →</a>`}</header>
+root.innerHTML = `<header><p class="eyebrow">DEEDWAKE · ${repair ? 'THE REPAIR CAFÉ' : 'THE GATE RECEIPT'}${studyTrial ? ` · STUDY ${studyTrial}` : trial === 'A' || trial === 'B' ? ` · TRIAL ${trial}` : ''}</p><h1>${repair ? 'A second chance.' : condition === 'dispatch' ? 'The last wagon.' : studyPage || configured ? 'The gate receipt.' : 'An incomplete account.'}</h1><p class="intro">${repair ? 'One donated appliance. Three desks. Reports travel before decisions change.' : 'One convoy. Three people. A chance to set the record right.'}</p>${trial || studyPage ? '' : `<a class="example-link" href="${repair ? '/' : '/repair.html'}">${repair ? 'Play the gate receipt' : 'Visit the repair café'} →</a>`}${!trial && !studyPage && !developer && !repair && !configured && condition === undefined ? ' <a class="example-link" href="/dispatch.html">Play the last wagon →</a>' : ''}</header>
 ${scene}
 <div class="time"><p id="clock" role="status">Fictional time: loading…</p><p class="hint">Only “Advance fictional time” moves the clock. Reading and other choices take no time.</p></div>
 <p id="status" role="status" aria-live="polite">Loading the Rust simulation…</p>
@@ -280,8 +281,7 @@ checkpointLoad?.addEventListener('click', async () => {
   }
 });
 try {
-  const condition = document.body.dataset.convoyCondition;
-  if (condition !== undefined && condition !== 'current' && condition !== 'control') throw new Error('Invalid convoy condition.');
+  if (condition !== undefined && condition !== 'current' && condition !== 'control' && condition !== 'dispatch') throw new Error('Invalid convoy condition.');
   if (studyPage && !STUDY_CONDITIONS.some(condition => condition.key === study)) throw new Error('Invalid study condition.');
   if (studyPage && (repair || condition !== undefined || trial !== undefined)) throw new Error('Study and legacy scene settings cannot be combined.');
   if (configured && (repair || studyPage || trial !== undefined || condition !== undefined)) throw new Error('Configured and legacy scene settings cannot be combined.');

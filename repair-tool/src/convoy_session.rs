@@ -292,6 +292,7 @@ impl Envelope {
         // Construct an isolated candidate without advancing, delivering, or evaluating policy.
         Ok(scene::Convoy {
             condition: scene::Condition::Current,
+            dispatch: scene::Dispatch::Unscheduled,
             study: None,
             config: Some(configuration),
             facts,
