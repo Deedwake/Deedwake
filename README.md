@@ -958,3 +958,9 @@ stays in the journal.
 Download and load checkpoints on that same page and build. They replay the
 same accepted choices, including a pending departure or a completed rebooking.
 This scenario is not part of the A/B trials or native configured snapshots.
+
+### Integrated settlement reference
+
+Run the [native settlement example](docs/integrated-settlement.md) to compare
+two independent knowledge routes and their overlapping effects on rationing,
+a completed sale, and the distinct physical arrival of grain.
