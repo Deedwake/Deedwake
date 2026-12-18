@@ -4,6 +4,7 @@ import { STUDY_CONDITIONS, StudyConvoy, loadStudyConvoy } from './study.ts';
 import type { StudyCondition } from './study.ts';
 import { CheckpointSession, loadCheckpointConvoy } from './checkpoint.ts';
 import { restoreCheckpointFocus } from './checkpoint-focus.ts';
+import { restoreChoiceFocus } from './choice-focus.ts';
 import { updateLiveText } from './live-text.ts';
 import { ACTIONS as REPAIR_ACTIONS, Repair, loadRepair } from './repair.ts';
 import { renderRepairInspection } from './inspection.ts';
@@ -196,7 +197,7 @@ function render(): void {
   updateLiveText(clock, time);
   updateLiveText(response, view.dialogue);
   view.choices.forEach((choice, index) => {
-    buttons[index]!.textContent = choice.label;
+    updateLiveText(buttons[index]!, choice.label);
     buttons[index]!.disabled = failed || studyLoading || Boolean(checkpoint?.busy) || !choice.enabled;
   });
   // Preserve historical entries when a choice leaves them unchanged.
@@ -223,17 +224,18 @@ function render(): void {
 
 function choose(action: Action, button: HTMLButtonElement): void {
   if (!fixture || failed || studyLoading || (fixture instanceof CheckpointSession && fixture.busy)) return;
+  const startedOnChoice = document.activeElement === button;
   try {
     const result = fixture.act(action);
     render();
     status.textContent = result === 2 ? 'The fictional time limit has been reached. You can restart the fixture.' : result === 1 ? 'That choice is currently unavailable.' : '';
-    if (button.disabled) (buttons.find(candidate => !candidate.disabled) ?? restart).focus();
   } catch (error) {
     if (error instanceof CapacityError) {
       status.textContent = error.message;
       render();
     } else fail(error);
   }
+  restoreChoiceFocus(startedOnChoice, document, button, buttons, restart);
 }
 
 restart.addEventListener('click', () => choose(0, restart));

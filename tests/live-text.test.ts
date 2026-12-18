@@ -22,3 +22,16 @@ test('live text mutates only for new dialogue, including after restart', () => {
   }
   assert.deepEqual(writes, [first, advance, outcome, first]);
 });
+
+test('choice labels are written only when their text changes', () => {
+  const writes: string[] = [];
+  let label = 'Hold the convoy';
+  const button = {
+    get textContent() { return label; },
+    set textContent(value: string) { label = value; writes.push(value); },
+  };
+  for (const value of ['Hold the convoy', 'Hold the convoy', 'Release the convoy', 'Release the convoy', 'Hold the convoy']) {
+    updateLiveText(button, value);
+  }
+  assert.deepEqual(writes, ['Release the convoy', 'Hold the convoy']);
+});
