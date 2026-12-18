@@ -22,6 +22,13 @@ hours 2 and 3. Visits and choosing the route take no fictional time. Advance
 one hour at a time, up to hour 8, and visit each recipient to learn what reached
 them. Restart reopens the route choice and clears the local session.
 
+After choosing a route, **Advance fictional time · wait until hour 8** skips the
+remaining clock steps. The host still processes every intervening arrival and
+decision in order: routine correction cannot erase the hour-4 surcharge sale,
+and grain enters stock only at hour 8. Waiting does not add remote outcomes to
+your journal; visit each person afterward to learn what happened. The choice
+is disabled at hour 8 and is replayed by the existing checkpoint controls.
+
 The quartermaster distinguishes received news from grain in the storehouse.
 The merchant speaks about the order and completed sale in their own ledger.
 Mara knows only her own received messages, so even after the storehouse receives
@@ -91,6 +98,9 @@ understanding remain separate acceptance checks.
    history and sale. Also save, restart and reload the completed session.
 5. Restart and choose fast correction. At hour 3 there is no rationing order;
    the merchant completes no surcharge sale. Grain still arrives only at hour 8.
+6. From a pending session on either route, wait until hour 8 in one choice.
+   Compare encounters and history with hourly advancement. Save and reload the
+   completed session; the wait must not be repeated or create a second sale.
 
 Record build, OS/browser, input method, focus, errors and actual speech when
 observed. Automated Wasm tests and HTTP loading do not establish browser focus,

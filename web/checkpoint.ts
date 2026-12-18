@@ -165,7 +165,7 @@ export class CheckpointSession {
       if (this.#convoy instanceof ConfiguredConvoy) {
         if (value.profileId !== this.#convoy.configuration.profileId) throw new Error('Checkpoint belongs to a different configured profile.');
       } else if (value.condition !== (this.#condition ?? 'current')) throw new Error('Checkpoint belongs to a different convoy condition.');
-      const maxAction = this.#condition === 'dispatch' ? 7 : 6;
+      const maxAction = this.#condition === 'dispatch' || this.#condition === 'settlement' ? 7 : 6;
       if (!Array.isArray(value.actions) || value.actions.length > MAX_ACTIONS || !value.actions.every(action => Number.isInteger(action) && action >= 1 && action <= maxAction)) {
         throw new Error(`Invalid checkpoint actions; expected at most 4096 commands numbered 1 through ${maxAction}.`);
       }

@@ -105,13 +105,13 @@ impl Settlement {
         match action {
             0 | 3..=5 => true,
             1 | 2 => !self.sent,
-            6 => self.sent && self.time() < 8,
+            6 | 7 => self.sent && self.time() < 8,
             _ => false,
         }
     }
 
     pub fn act(&mut self, action: u32) -> u32 {
-        if action == 6 && self.time() == 8 {
+        if matches!(action, 6 | 7) && self.time() == 8 {
             return 2;
         }
         if !self.enabled(action) {
@@ -171,6 +171,11 @@ impl Settlement {
                 self.learn(format!("Mara: {message}"));
             }
             6 => self.advance(),
+            7 => {
+                while self.time() < 8 {
+                    self.advance();
+                }
+            }
             _ => unreachable!(),
         }
         0
@@ -374,5 +379,41 @@ mod tests {
         assert_eq!(scene.act(0), 0);
         assert_eq!((scene.output(0), scene.output(1), scene.output(2)), initial);
         assert_eq!(scene.time(), 1);
+    }
+
+    #[test]
+    fn waiting_until_hour_eight_preserves_each_intermediate_effect_and_known_history() {
+        for route in [1, 2] {
+            for start in 1..8 {
+                let mut hourly = Settlement::new();
+                let mut waiting = Settlement::new();
+                for scene in [&mut hourly, &mut waiting] {
+                    assert_eq!(scene.act(route), 0);
+                    for _ in 1..start {
+                        assert_eq!(scene.act(6), 0);
+                    }
+                    for visit in [3, 4, 5] {
+                        assert_eq!(scene.act(visit), 0);
+                    }
+                }
+                let learned = (waiting.output(0), waiting.output(1));
+                while hourly.time() < 8 {
+                    assert_eq!(hourly.act(6), 0);
+                }
+                assert_eq!(waiting.act(7), 0);
+                assert_eq!(waiting.time(), 8);
+                assert_eq!((waiting.output(0), waiting.output(1)), learned);
+                assert_eq!(waiting.output(2), hourly.output(2));
+                assert_eq!(waiting.timeline, hourly.timeline);
+                assert_eq!(waiting.town, hourly.town);
+                assert_eq!(waiting.town.completed_surcharges, u32::from(route == 1));
+                assert!(waiting.town.goods_arrived);
+                assert!(!waiting.town.rationing);
+                assert!(!waiting.enabled(7));
+                let before = waiting.output(2);
+                assert_eq!(waiting.act(7), 2);
+                assert_eq!(waiting.output(2), before);
+            }
+        }
     }
 }

@@ -91,7 +91,7 @@ test('settlement checkpoints restore pending effects and completed history witho
     const otherBefore = convoy.snapshot();
     await assert.rejects(convoy.loadCheckpoint(new Blob([completed])), /different convoy condition/);
     assert.deepEqual(convoy.snapshot(), otherBefore);
-    const invalid = { ...JSON.parse(completed), actions: [route, 7] };
+    const invalid = { ...JSON.parse(completed), actions: [route, 8] };
     await assert.rejects(original.loadCheckpoint(new Blob([JSON.stringify(invalid)])), /Invalid checkpoint actions/);
     const unsuccessful = { ...JSON.parse(completed), actions: [6] };
     await assert.rejects(original.loadCheckpoint(new Blob([JSON.stringify(unsuccessful)])), /unsuccessful command/);
@@ -160,4 +160,39 @@ test('the settlement loader uses real Wasm and keeps ordinary and developer entr
   assert.match(ordinary, /data-example="settlement"/);
   assert.doesNotMatch(ordinary, /data-developer/);
   assert.match(developer, /data-example="settlement" data-developer="true"/);
+});
+
+test('waiting across arrivals matches hourly execution and checkpoint replay without teaching remote outcomes', async () => {
+  for (const route of [1, 2] as const) {
+    const hourly = await CheckpointSession.fromBytes(bytes, 'settlement');
+    const waiting = await CheckpointSession.fromBytes(bytes, 'settlement');
+    for (const scene of [hourly, waiting]) act(scene, route, 6, 6, 3);
+    const before = waiting.snapshot();
+    const pending = waiting.saveCheckpoint();
+    act(hourly, 6, 6, 6, 6, 6);
+    const after = act(waiting, 7);
+    assert.equal(after.time, 8);
+    assert.equal(after.dialogue, before.dialogue);
+    assert.deepEqual(after.journal, before.journal);
+    assert.deepEqual(after, hourly.snapshot());
+    assert.equal(waiting.developerTrace(), hourly.developerTrace());
+    const resumed = await CheckpointSession.fromBytes(bytes, 'settlement');
+    await resumed.loadCheckpoint(new Blob([pending]));
+    assert.deepEqual(act(resumed, 7), after);
+    assert.equal(resumed.developerTrace(), waiting.developerTrace());
+    const completed = waiting.saveCheckpoint();
+    assert.equal(JSON.parse(completed).actions.at(-1), 7);
+    act(resumed, 0);
+    await resumed.loadCheckpoint(new Blob([completed]));
+    assert.deepEqual(resumed.snapshot(), after);
+    assert.equal(resumed.act(7), 2);
+    assert.deepEqual(resumed.snapshot(), after);
+    assert.match(act(resumed, 4).dialogue, route === 1 ? /sale remains/ : /no surcharge sale/);
+    assert.match(act(resumed, 3).dialogue, /entered stock/);
+  }
+  const legacy = await CheckpointSession.fromBytes(bytes, 'current');
+  const forged = { ...JSON.parse(legacy.saveCheckpoint()), actions: [7] };
+  const before = legacy.snapshot();
+  await assert.rejects(legacy.loadCheckpoint(new Blob([JSON.stringify(forged)])), /Invalid checkpoint actions/);
+  assert.deepEqual(legacy.snapshot(), before);
 });
