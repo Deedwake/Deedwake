@@ -2,6 +2,9 @@
 pub mod scene;
 use scene::Convoy as Fixture;
 mod bridge;
+mod settlement;
+#[path = "../../examples/settlement/scene.rs"]
+pub mod settlement_scene;
 
 include!(concat!(env!("OUT_DIR"), "/convoy_config.rs"));
 

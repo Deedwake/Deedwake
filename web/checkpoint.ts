@@ -1,6 +1,9 @@
 import { Convoy } from './convoy.ts';
+import { Settlement } from './settlement.ts';
 import { CapacityError, ConfiguredConvoy } from './configured.ts';
 import type { Action, ConvoyCondition } from './convoy.ts';
+
+export type CheckpointCondition = ConvoyCondition | 'settlement';
 
 const MAGIC = 'deedwake-convoy-checkpoint';
 const MAX_ACTIONS = 4096;
@@ -44,22 +47,22 @@ function rejectDuplicateKeys(text: string): void {
 
 export class CheckpointSession {
   #module: WebAssembly.Module;
-  #convoy: Convoy | ConfiguredConvoy;
-  #condition: ConvoyCondition | undefined;
+  #convoy: Convoy | ConfiguredConvoy | Settlement;
+  #condition: CheckpointCondition | undefined;
   #digest: string | undefined;
   #actions: Exclude<Action, 0>[] = [];
   #overflow = false;
   #busy = false;
   #freshVisit = true;
 
-  private constructor(module: WebAssembly.Module, convoy: Convoy | ConfiguredConvoy, condition: ConvoyCondition | undefined, digest: string | undefined) {
+  private constructor(module: WebAssembly.Module, convoy: Convoy | ConfiguredConvoy | Settlement, condition: CheckpointCondition | undefined, digest: string | undefined) {
     this.#module = module;
     this.#convoy = convoy;
     this.#condition = condition;
     this.#digest = digest;
   }
 
-  static async fromBytes(bytes: BufferSource, condition?: ConvoyCondition): Promise<CheckpointSession> {
+  static async fromBytes(bytes: BufferSource, condition?: CheckpointCondition): Promise<CheckpointSession> {
     return this.#create(bytes, condition, false);
   }
 
@@ -67,7 +70,7 @@ export class CheckpointSession {
     return this.#create(bytes, undefined, true);
   }
 
-  static async #create(bytes: BufferSource, condition: ConvoyCondition | undefined, configured: boolean): Promise<CheckpointSession> {
+  static async #create(bytes: BufferSource, condition: CheckpointCondition | undefined, configured: boolean): Promise<CheckpointSession> {
     // Copy the exact supplied range so compilation and identity use the same bytes.
     const source = ArrayBuffer.isView(bytes)
       ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -75,7 +78,7 @@ export class CheckpointSession {
     const retained = new Uint8Array(source);
     const module = await WebAssembly.compile(retained);
     const instance = await WebAssembly.instantiate(module, {});
-    const convoy = configured ? new ConfiguredConvoy(instance) : new Convoy(instance, condition);
+    const convoy = configured ? new ConfiguredConvoy(instance) : condition === 'settlement' ? new Settlement(instance) : new Convoy(instance, condition);
     let digest: string | undefined;
     if (globalThis.crypto?.subtle) {
       try {
@@ -163,12 +166,12 @@ export class CheckpointSession {
         if (value.profileId !== this.#convoy.configuration.profileId) throw new Error('Checkpoint belongs to a different configured profile.');
       } else if (value.condition !== (this.#condition ?? 'current')) throw new Error('Checkpoint belongs to a different convoy condition.');
       const maxAction = this.#condition === 'dispatch' ? 7 : 6;
-    if (!Array.isArray(value.actions) || value.actions.length > MAX_ACTIONS || !value.actions.every(action => Number.isInteger(action) && action >= 1 && action <= maxAction)) {
+      if (!Array.isArray(value.actions) || value.actions.length > MAX_ACTIONS || !value.actions.every(action => Number.isInteger(action) && action >= 1 && action <= maxAction)) {
         throw new Error(`Invalid checkpoint actions; expected at most 4096 commands numbered 1 through ${maxAction}.`);
       }
       const actions = value.actions as Exclude<Action, 0>[];
       const instance = await WebAssembly.instantiate(this.#module, {});
-      const candidate = configured ? new ConfiguredConvoy(instance) : new Convoy(instance, this.#condition);
+      const candidate = configured ? new ConfiguredConvoy(instance) : this.#condition === 'settlement' ? new Settlement(instance) : new Convoy(instance, this.#condition);
       let freshVisit = true;
       for (const [count, action] of actions.entries()) {
         if (candidate instanceof ConfiguredConvoy) admitConfiguredInput(candidate, count, action, freshVisit);
@@ -186,7 +189,7 @@ export class CheckpointSession {
   }
 }
 
-export async function loadCheckpointConvoy(url: URL | string, condition?: ConvoyCondition, configured = false): Promise<CheckpointSession> {
+export async function loadCheckpointConvoy(url: URL | string, condition?: CheckpointCondition, configured = false): Promise<CheckpointSession> {
   if (configured && condition !== undefined) throw new Error('Configured and legacy profiles cannot be combined.');
   let response: Response;
   try {
