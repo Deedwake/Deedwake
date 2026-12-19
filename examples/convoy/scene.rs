@@ -953,7 +953,8 @@ impl Convoy {
             7 => {
                 self.dispatch = Dispatch::Rebooked;
                 self.dialogue = "Ivo: I booked the convoy on the next wagon. The last wagon still left without you.".into();
-                self.journal.push("The convoy booked the next wagon.".into());
+                self.journal
+                    .push("The convoy booked the next wagon.".into());
             }
             _ => unreachable!(),
         }
@@ -1869,7 +1870,12 @@ mod tests {
             let mut scene = Convoy::with_condition(Condition::Dispatch);
             perform(&mut scene, &[1, 6, 6, 6, 5, 3]);
             assert_eq!(scene.dispatch, Dispatch::Pending(5));
-            assert!(scene.journal.iter().any(|entry| entry.contains("leaves at hour 5")));
+            assert!(
+                scene
+                    .journal
+                    .iter()
+                    .any(|entry| entry.contains("leaves at hour 5"))
+            );
             assert!(!scene.enabled(7));
             for hour in 3..=5 {
                 if handoff_hour == Some(hour) {
@@ -1877,18 +1883,46 @@ mod tests {
                 }
                 perform(&mut scene, &[6]);
             }
-            assert!(!scene.journal.iter().any(|entry| entry.contains("left without")));
+            assert!(
+                !scene
+                    .journal
+                    .iter()
+                    .any(|entry| entry.contains("left without"))
+            );
             assert!(!scene.enabled(7));
             perform(&mut scene, &[5]);
-            assert_eq!(scene.journal.iter().any(|entry| entry.contains("left without")), missed);
+            assert_eq!(
+                scene
+                    .journal
+                    .iter()
+                    .any(|entry| entry.contains("left without")),
+                missed
+            );
             assert_eq!(scene.enabled(7), missed);
             if missed {
                 perform(&mut scene, &[7, 5, 6]);
                 assert_eq!(scene.act(7), 1);
-                assert_eq!(scene.journal.iter().filter(|entry| entry.as_str() == "The last wagon left without the convoy.").count(), 1);
-                assert!(scene.journal.iter().any(|entry| entry == "The convoy booked the next wagon."));
+                assert_eq!(
+                    scene
+                        .journal
+                        .iter()
+                        .filter(|entry| entry.as_str() == "The last wagon left without the convoy.")
+                        .count(),
+                    1
+                );
+                assert!(
+                    scene
+                        .journal
+                        .iter()
+                        .any(|entry| entry == "The convoy booked the next wagon.")
+                );
             } else {
-                assert!(scene.journal.iter().any(|entry| entry == "The convoy kept its wagon slot."));
+                assert!(
+                    scene
+                        .journal
+                        .iter()
+                        .any(|entry| entry == "The convoy kept its wagon slot.")
+                );
             }
             perform(&mut scene, &[0]);
             assert_eq!(scene.condition(), Condition::Dispatch);
