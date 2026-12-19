@@ -3,6 +3,7 @@ import { CapacityError, ConfiguredConvoy, loadConfiguredConvoy } from './configu
 import { STUDY_CONDITIONS, StudyConvoy, loadStudyConvoy } from './study.ts';
 import type { StudyCondition } from './study.ts';
 import { CheckpointSession, loadCheckpointConvoy } from './checkpoint.ts';
+import { SETTLEMENT_ACTIONS, loadSettlement } from './settlement.ts';
 import { restoreCheckpointFocus } from './checkpoint-focus.ts';
 import { restoreChoiceFocus } from './choice-focus.ts';
 import { updateLiveText } from './live-text.ts';
@@ -15,6 +16,7 @@ import './style.css';
 const root = document.querySelector('main');
 if (!root) throw new Error('The page requires a main element.');
 const repair = document.body.dataset.example === 'repair';
+const settlement = document.body.dataset.example === 'settlement';
 const configured = document.body.dataset.configured === 'true';
 const trial = document.body.dataset.trial;
 const study = document.body.dataset.study;
@@ -24,11 +26,13 @@ if (studyTrial !== undefined && !['A', 'B', 'C', 'D'].includes(studyTrial)) thro
 const developer = document.body.dataset.developer === 'true';
 const checkpointPage = !repair && !trial && !developer && !studyPage;
 const condition = document.body.dataset.convoyCondition;
-const actions = repair ? REPAIR_ACTIONS : condition === 'dispatch' ? DISPATCH_ACTIONS : CONVOY_ACTIONS;
-const scene = repair
+const actions = repair ? REPAIR_ACTIONS : settlement ? SETTLEMENT_ACTIONS : condition === 'dispatch' ? DISPATCH_ACTIONS : CONVOY_ACTIONS;
+const scene = settlement
+  ? '<div class="scene" role="img" aria-label="The quartermaster receives grain reports and stock. The merchant receives rationing orders. Mara receives her own messages."><span><b>01 / STOREHOUSE</b><i aria-hidden="true">▤<br>↓<br>⌂</i>Quartermaster</span><span><b>02 / MARKET</b><i aria-hidden="true">○<br>─────────<br>▱</i>Merchant</span><span><b>03 / COMMAND</b><i aria-hidden="true">○<br>╱│╲<br>╱ ╲</i>Mara</span></div>'
+  : repair
   ? '<div class="scene" role="img" aria-label="Intake receives reports. The technician inspects and repairs. Collection receives ready notices."><span><b>01 / INTAKE</b><i aria-hidden="true">▤<br>↓<br>○</i>Reports &amp; questions</span><span><b>02 / WORKBENCH</b><i aria-hidden="true">♧<br>─────────<br>⚒</i>Inspection &amp; repair</span><span><b>03 / COLLECTION</b><i aria-hidden="true">▣<br>↓<br>⌂</i>Ready notices</span></div>'
   : `<div class="scene" role="img" aria-label="${configured ? 'Mara and Sela are at the convoy gate and road. Ivo runs the depot.' : 'Mara watches the gate. Sela travels the convoy road. Ivo runs the depot.'}"><span><b>01 / GATE</b><i aria-hidden="true">○<br>╱│╲<br>╱ ╲</i>Mara</span><span><b>02 / ROAD</b><i aria-hidden="true">▱ ▱ ▱<br>─────────<br>○</i>Sela</span><span><b>03 / DEPOT</b><i aria-hidden="true">⌂<br>○<br>╱│╲</i>Ivo</span></div>`;
-root.innerHTML = `<header><p class="eyebrow">DEEDWAKE · ${repair ? 'THE REPAIR CAFÉ' : 'THE GATE RECEIPT'}${studyTrial ? ` · STUDY ${studyTrial}` : trial === 'A' || trial === 'B' ? ` · TRIAL ${trial}` : ''}</p><h1>${repair ? 'A second chance.' : condition === 'dispatch' ? 'The last wagon.' : studyPage || configured ? 'The gate receipt.' : 'An incomplete account.'}</h1><p class="intro">${repair ? 'One donated appliance. Three desks. Reports travel before decisions change.' : 'One convoy. Three people. A chance to set the record right.'}</p>${trial || studyPage ? '' : `<a class="example-link" href="${repair ? '/' : '/repair.html'}">${repair ? 'Play the gate receipt' : 'Visit the repair café'} →</a>`}${!trial && !studyPage && !developer && !repair && !configured && condition === undefined ? ' <a class="example-link" href="/dispatch.html">Play the last wagon →</a>' : ''}</header>
+root.innerHTML = `<header><p class="eyebrow">DEEDWAKE · ${settlement ? 'THE GRAIN SETTLEMENT' : repair ? 'THE REPAIR CAFÉ' : 'THE GATE RECEIPT'}${studyTrial ? ` · STUDY ${studyTrial}` : trial === 'A' || trial === 'B' ? ` · TRIAL ${trial}` : ''}</p><h1>${settlement ? 'News is not grain.' : repair ? 'A second chance.' : condition === 'dispatch' ? 'The last wagon.' : studyPage || configured ? 'The gate receipt.' : 'An incomplete account.'}</h1><p class="intro">${settlement ? 'A report, a correction, and a convoy still on the road. What has each person learned?' : repair ? 'One donated appliance. Three desks. Reports travel before decisions change.' : 'One convoy. Three people. A chance to set the record right.'}</p>${trial || studyPage ? '' : `<a class="example-link" href="${repair || settlement ? '/' : '/repair.html'}">${repair || settlement ? 'Play the gate receipt' : 'Visit the repair café'} →</a>`}${!trial && !studyPage && !developer && !repair && !settlement && !configured && condition === undefined ? ' <a class="example-link" href="/dispatch.html">Play the last wagon →</a> <a class="example-link" href="/settlement.html">Visit the grain settlement →</a>' : ''}</header>
 ${scene}
 <div class="time"><p id="clock" role="status">Fictional time: loading…</p><p class="hint">Only “Advance fictional time” moves the clock. Reading and other choices take no time.</p></div>
 <p id="status" role="status" aria-live="polite">Loading the Rust simulation…</p>
@@ -248,7 +252,7 @@ checkpointSave?.addEventListener('click', () => {
     url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'deedwake-convoy-checkpoint.json';
+    link.download = settlement ? 'deedwake-settlement-checkpoint.json' : 'deedwake-convoy-checkpoint.json';
     document.body.append(link);
     link.click();
     link.remove();
@@ -284,11 +288,16 @@ checkpointLoad?.addEventListener('click', async () => {
   }
 });
 try {
+  if (settlement && (configured || repair || studyPage || trial !== undefined || condition !== undefined)) throw new Error('Settlement and other scene settings cannot be combined.');
   if (condition !== undefined && condition !== 'current' && condition !== 'control' && condition !== 'dispatch') throw new Error('Invalid convoy condition.');
   if (studyPage && !STUDY_CONDITIONS.some(condition => condition.key === study)) throw new Error('Invalid study condition.');
   if (studyPage && (repair || condition !== undefined || trial !== undefined)) throw new Error('Study and legacy scene settings cannot be combined.');
   if (configured && (repair || studyPage || trial !== undefined || condition !== undefined)) throw new Error('Configured and legacy scene settings cannot be combined.');
-  fixture = configured
+  fixture = settlement
+    ? checkpointPage
+      ? await loadCheckpointConvoy(new URL('/convoy.wasm', window.location.href), 'settlement')
+      : await loadSettlement(new URL('/convoy.wasm', window.location.href))
+    : configured
     ? checkpointPage
       ? await loadCheckpointConvoy(new URL('/convoy.wasm', window.location.href), undefined, true)
       : await loadConfiguredConvoy(new URL('/convoy.wasm', window.location.href))

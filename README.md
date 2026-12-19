@@ -915,8 +915,8 @@ only `dist/` as the static root, preserving `convoy.wasm`, `repair.wasm`, and
 hashed `assets/`.
 Serve `.wasm` as `application/wasm` and assets with their normal MIME types. All
 HTML entries are included; omit `developer.html`, `repair-developer.html`,
-`convoy-control-developer.html`, `memory-delivery-developer.html`, and
-`configured-developer.html` when making a playtest-only copy.
+`convoy-control-developer.html`, `memory-delivery-developer.html`,
+`configured-developer.html`, and `settlement-developer.html` when making a playtest-only copy.
 No backend, runtime environment variables, or repository hosting metadata is needed.
 An archive is a build artifact; consumers in another environment must transfer it
 through a supported route or rebuild the same commit and verify the binary.
@@ -964,3 +964,10 @@ This scenario is not part of the A/B trials or native configured snapshots.
 Run the [native settlement example](docs/integrated-settlement.md) to compare
 two independent knowledge routes and their overlapping effects on rationing,
 a completed sale, and the distinct physical arrival of grain.
+
+Play the same simulation at `/settlement.html`: choose a routine or fast
+correction, advance the fictional clock, then visit the quartermaster, merchant
+and Mara. News of grain and delivered stock are separate facts; earlier sales
+and learned encounters remain history. The existing checkpoint controls save
+and resume this bounded scenario on the same page and exact build. See the
+[settlement guide](docs/integrated-settlement.md) for routes and a walkthrough.
