@@ -7,6 +7,7 @@ export const SETTLEMENT_ACTIONS = [
   { id: 4, label: 'Visit merchant · ask about sales' },
   { id: 5, label: 'Visit Mara · ask what she knows' },
   { id: 6, label: 'Advance fictional time · 1 hour' },
+  { id: 7, label: 'Advance fictional time · wait until hour 8' },
 ] as const;
 
 export class Settlement extends Fixture {
