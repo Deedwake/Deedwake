@@ -36,6 +36,21 @@ grain she cannot claim to have received a delivery notice. Advancing time does
 not update the player's encounter or journal remotely. Earlier encounters
 remain historical entries; repeat reading of unchanged text adds no duplicate.
 
+### Explain the release to Mara
+
+**Explain the release · ask Mara to accept it** is an explicit return choice.
+Mara hears the explanation but will not accept it on the player's word alone:
+her own witness correction must have arrived (hour 6 routine, hour 3 fast).
+Her received evidence does not automatically accept the explanation or change
+the button; asking her is a conversation, and takes no fictional time.
+
+Once supported, Mara confirms her acceptance once. The choice then disables,
+later visits recall that outcome, and checkpoints replay it alongside any
+earlier refusal or merchant sale. Acceptance does not repair trust, pay
+compensation, reverse a completed sale, or give Mara a storehouse delivery
+notice. This is the roadmap's bounded explanation choice, not a complete
+relationship system. Restart clears the acknowledgement.
+
 For diagnosis, `/settlement-developer.html` runs the same fixture with the
 existing separate read-only developer panel, including causal records and
 dropped-trace count. It exposes information outside the player's perspective
@@ -101,6 +116,13 @@ understanding remain separate acceptance checks.
 6. From a pending session on either route, wait until hour 8 in one choice.
    Compare encounters and history with hourly advancement. Save and reload the
    completed session; the wait must not be repeated or create a second sale.
+7. Ask Mara to accept the explanation before her correction arrives. She declines;
+   keep that encounter in the journal. At hour 5 on the routine route, the
+   quartermaster's correction still does not let Mara accept it. At hour 6
+   (hour 3 fast), ask again: she accepts once and recalls it on a later visit.
+   Save/reload both the pending request history and accepted session. The earlier
+   refusal and sale remain, acceptance cannot be repeated, and Mara still has no
+   storehouse delivery notice. Check keyboard focus and actual speech separately.
 
 Record build, OS/browser, input method, focus, errors and actual speech when
 observed. Automated Wasm tests and HTTP loading do not establish browser focus,

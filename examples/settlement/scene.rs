@@ -53,6 +53,7 @@ pub struct Settlement {
     report: RecordId,
     correction: RecordId,
     ration: Option<RecordId>,
+    accepted_explanation: Option<RecordId>,
     sent: bool,
     dialogue: String,
     journal: Vec<String>,
@@ -91,6 +92,7 @@ impl Settlement {
             report,
             correction,
             ration: None,
+            accepted_explanation: None,
             sent: false,
             dialogue: "Hour 1. The convoy has resumed with its grain intact. A driver's earlier report is still traveling. Choose how to send the witness's correction, then visit the settlement as time passes. News of grain is not grain in stock.".into(),
             journal: Vec::new(),
@@ -106,6 +108,7 @@ impl Settlement {
             0 | 3..=5 => true,
             1 | 2 => !self.sent,
             6 | 7 => self.sent && self.time() < 8,
+            8 => self.accepted_explanation.is_none(),
             _ => false,
         }
     }
@@ -161,7 +164,9 @@ impl Settlement {
                 "Merchant: No rationing order has reached me. I have completed no surcharge sale."
             }.into()),
             5 => {
-                let message = if knows(&self.core, MARA, self.correction) {
+                let message = if self.accepted_explanation.is_some() {
+                    "I accepted your explanation after receiving the witness's correction. That account says the grain is on the way. I have no storehouse delivery notice."
+                } else if knows(&self.core, MARA, self.correction) {
                     "The witness's correction says the grain is on the way, not yet delivered. I have no storehouse delivery notice."
                 } else if self.ration.is_some_and(|order| knows(&self.core, MARA, order)) {
                     "I received a rationing order. No correction has reached me; I do not know that the convoy resumed."
@@ -174,6 +179,20 @@ impl Settlement {
             7 => {
                 while self.time() < 8 {
                     self.advance();
+                }
+            }
+            8 => {
+                if knows(&self.core, MARA, self.correction) {
+                    self.accepted_explanation = Some(change(
+                        &mut self.core,
+                        MARA,
+                        self.correction,
+                        "Mara accepted the explanation that the convoy resumed",
+                        || {},
+                    ));
+                    self.learn("Mara: The witness's correction supports your explanation that the convoy resumed. I accept your explanation. I still have no storehouse delivery notice.".into());
+                } else {
+                    self.learn("Mara: I hear your explanation, but I have not received the witness's correction. I cannot accept it on your word alone.".into());
                 }
             }
             _ => unreachable!(),
@@ -414,6 +433,78 @@ mod tests {
                 assert_eq!(waiting.act(7), 2);
                 assert_eq!(waiting.output(2), before);
             }
+        }
+    }
+
+    #[test]
+    fn mara_accepts_an_explanation_once_only_after_her_own_correction_arrives() {
+        for (route, arrival) in [(1, 6), (2, 3)] {
+            let mut scene = Settlement::new();
+            assert_eq!(scene.act(route), 0);
+            assert_eq!(scene.act(8), 0);
+            assert!(
+                scene
+                    .output(0)
+                    .unwrap()
+                    .contains("cannot accept it on your word alone")
+            );
+            let refused = scene.output(1).unwrap();
+            let before = scene.output(2);
+            for _ in 0..10 {
+                assert_eq!(scene.act(8), 0);
+            }
+            assert_eq!(scene.output(1).unwrap(), refused);
+            assert_eq!(scene.output(2), before);
+            while scene.time() < arrival - 1 {
+                assert_eq!(scene.act(6), 0);
+            }
+            assert!(scene.enabled(8));
+            assert_eq!(scene.act(8), 0);
+            assert!(scene.accepted_explanation.is_none());
+            let known = (scene.output(0), scene.output(1));
+            assert_eq!(scene.act(6), 0);
+            assert_eq!((scene.output(0), scene.output(1)), known);
+            assert!(
+                scene.enabled(8),
+                "receipt does not expose acknowledgement remotely"
+            );
+            assert!(scene.accepted_explanation.is_none());
+            assert_eq!(scene.act(8), 0);
+            assert!(!scene.enabled(8));
+            let record_id = scene.accepted_explanation.unwrap();
+            let record = scene.core.record(record_id).unwrap();
+            assert_eq!(record.source, MARA);
+            assert_eq!(record.time, u64::from(arrival));
+            let deedwake_core::Content::ConfirmedOutcome { action, .. } = &record.content else {
+                panic!("acceptance must be a confirmed outcome");
+            };
+            let action = scene.core.action(*action).unwrap();
+            assert_eq!(action.actor, MARA);
+            assert_eq!(action.proposal.causes, vec![scene.correction]);
+            assert_eq!(action.status, deedwake_core::Status::Confirmed(record_id));
+            assert!(!scene.town.goods_arrived);
+            assert_eq!(scene.town.completed_surcharges, u32::from(route == 1));
+            let before = (scene.output(0), scene.output(1), scene.output(2));
+            assert_eq!(scene.act(8), 1);
+            assert_eq!((scene.output(0), scene.output(1), scene.output(2)), before);
+            assert_eq!(scene.act(7), 0);
+            assert_eq!(scene.act(5), 0);
+            assert!(
+                scene
+                    .output(0)
+                    .unwrap()
+                    .contains("I accepted your explanation")
+            );
+            assert!(
+                scene
+                    .output(0)
+                    .unwrap()
+                    .contains("no storehouse delivery notice")
+            );
+            assert!(scene.output(1).unwrap().contains(&refused));
+            assert_eq!(scene.act(0), 0);
+            assert!(scene.accepted_explanation.is_none());
+            assert!(scene.enabled(8));
         }
     }
 }

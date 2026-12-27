@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Settlement, loadSettlement } from '../web/settlement.ts';
 import { Convoy } from '../web/convoy.ts';
+import { ConfiguredConvoy } from '../web/configured.ts';
+import { StudyConvoy } from '../web/study.ts';
+import { Repair } from '../web/repair.ts';
 import { CheckpointSession } from '../web/checkpoint.ts';
 import type { Action } from '../web/fixture.ts';
 
@@ -91,7 +94,7 @@ test('settlement checkpoints restore pending effects and completed history witho
     const otherBefore = convoy.snapshot();
     await assert.rejects(convoy.loadCheckpoint(new Blob([completed])), /different convoy condition/);
     assert.deepEqual(convoy.snapshot(), otherBefore);
-    const invalid = { ...JSON.parse(completed), actions: [route, 8] };
+    const invalid = { ...JSON.parse(completed), actions: [route, 9] };
     await assert.rejects(original.loadCheckpoint(new Blob([JSON.stringify(invalid)])), /Invalid checkpoint actions/);
     const unsuccessful = { ...JSON.parse(completed), actions: [6] };
     await assert.rejects(original.loadCheckpoint(new Blob([JSON.stringify(unsuccessful)])), /unsuccessful command/);
@@ -195,4 +198,109 @@ test('waiting across arrivals matches hourly execution and checkpoint replay wit
   const before = legacy.snapshot();
   await assert.rejects(legacy.loadCheckpoint(new Blob([JSON.stringify(forged)])), /Invalid checkpoint actions/);
   assert.deepEqual(legacy.snapshot(), before);
+});
+
+test('Mara accepts an explanation only after her own correction, then recalls it without delivery knowledge', async () => {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/wasm' }));
+  try {
+    for (const [route, arrival] of [[1, 6], [2, 3]] as const) {
+      const scene = await loadSettlement(url);
+      act(scene, route, 8);
+      assert.match(scene.snapshot().dialogue, /cannot accept it on your word alone/);
+      const refused = scene.snapshot();
+      const trace = scene.developerTrace();
+      act(scene, 8);
+      assert.deepEqual(scene.snapshot(), refused);
+      assert.equal(scene.developerTrace(), trace);
+      while (scene.snapshot().time < arrival - 1) act(scene, 6);
+      act(scene, 8);
+      assert.match(scene.snapshot().dialogue, /have not received the witness's correction/);
+      const beforeReceipt = scene.snapshot();
+      act(scene, 6);
+      assert.equal(scene.snapshot().dialogue, beforeReceipt.dialogue);
+      assert.deepEqual(scene.snapshot().journal, beforeReceipt.journal);
+      assert.equal(scene.snapshot().choices.find(choice => choice.id === 8)?.enabled, true);
+      const accepted = act(scene, 8);
+      assert.equal(accepted.time, arrival);
+      assert.match(accepted.dialogue, /I accept your explanation.*no storehouse delivery notice/);
+      assert.equal(accepted.choices.find(choice => choice.id === 8)?.enabled, false);
+      assert.equal(scene.act(8), 1);
+      assert.deepEqual(scene.snapshot(), accepted);
+      act(scene, 7, 5);
+      assert.match(scene.snapshot().dialogue, /I accepted your explanation.*no storehouse delivery notice/);
+      assert.match(act(scene, 4).dialogue, route === 1 ? /sale remains/ : /no surcharge sale/);
+      assert.match(act(scene, 3).dialogue, /entered stock/);
+      assert.ok(scene.snapshot().journal.some(entry => /cannot accept it on your word alone/.test(entry)));
+      assert.equal(act(scene, 0).choices.find(choice => choice.id === 8)?.enabled, true);
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+
+test('pending explanation and confirmed acceptance replay once and preserve prior refusal and sale history', async () => {
+  for (const [route, arrival] of [[1, 6], [2, 3]] as const) {
+    const original = await CheckpointSession.fromBytes(bytes, 'settlement');
+    act(original, route, 8);
+    while (original.snapshot().time < arrival - 1) act(original, 6);
+    act(original, 4);
+    const pending = original.saveCheckpoint();
+    const restored = await CheckpointSession.fromBytes(bytes, 'settlement');
+    await restored.loadCheckpoint(new Blob([pending]));
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    for (const session of [original, restored]) act(session, 6, 8);
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    assert.equal(restored.developerTrace(), original.developerTrace());
+    const accepted = original.saveCheckpoint();
+    const atAcceptance = original.snapshot();
+    act(restored, 0);
+    await restored.loadCheckpoint(new Blob([accepted]));
+    assert.deepEqual(restored.snapshot(), atAcceptance);
+    assert.equal(restored.act(8), 1);
+    assert.deepEqual(restored.snapshot(), atAcceptance);
+    for (const session of [original, restored]) act(session, 7, 5);
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    assert.equal(restored.developerTrace(), original.developerTrace());
+    assert.ok(restored.snapshot().journal.some(entry => /cannot accept it on your word alone/.test(entry)));
+    assert.ok(restored.snapshot().journal.some(entry => route === 1 ? /one surcharge sale/.test(entry) : /no surcharge sale/.test(entry)));
+    const completed = original.saveCheckpoint();
+    act(restored, 0);
+    await restored.loadCheckpoint(new Blob([completed]));
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    const before = restored.snapshot(), trace = restored.developerTrace();
+    const duplicate = { ...JSON.parse(completed), actions: [...JSON.parse(completed).actions, 8] };
+    await assert.rejects(restored.loadCheckpoint(new Blob([JSON.stringify(duplicate)])), /unsuccessful command/);
+    assert.deepEqual(restored.snapshot(), before);
+    assert.equal(restored.developerTrace(), trace);
+  }
+});
+
+test('new settlement choice does not expand legacy fixture or checkpoint command bounds', async () => {
+  for (const condition of ['current', 'control', 'dispatch'] as const) {
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    const scene = new Convoy(instance, condition);
+    const before = scene.snapshot();
+    assert.throws(() => scene.act(8), /Invalid Wasm action/);
+    assert.deepEqual(scene.snapshot(), before);
+    const session = await CheckpointSession.fromBytes(bytes, condition);
+    const forged = { ...JSON.parse(session.saveCheckpoint()), actions: [8] };
+    await assert.rejects(session.loadCheckpoint(new Blob([JSON.stringify(forged)])), /Invalid checkpoint actions/);
+    assert.deepEqual(session.snapshot(), before);
+  }
+  for (const create of [
+    (instance: WebAssembly.Instance) => new ConfiguredConvoy(instance),
+    (instance: WebAssembly.Instance) => new StudyConvoy(instance, 'incomplete-scheduled'),
+  ]) {
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    const scene = create(instance);
+    const before = scene.snapshot();
+    assert.throws(() => scene.act(8), /Invalid Wasm action/);
+    assert.deepEqual(scene.snapshot(), before);
+  }
+  const repairBytes = await readFile(new URL('../target/wasm32-unknown-unknown/release/deedwake_repair_web.wasm', import.meta.url));
+  const { instance } = await WebAssembly.instantiate(repairBytes, {});
+  const repair = new Repair(instance);
+  const before = repair.snapshot();
+  assert.throws(() => repair.act(8), /Invalid Wasm action/);
+  assert.deepEqual(repair.snapshot(), before);
 });
