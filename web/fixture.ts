@@ -1,4 +1,4 @@
-export type Action = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type Action = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type Choice = { readonly id: Exclude<Action, 0>; readonly label: string };
 type Abi = {
   dw_version(): number;
@@ -38,7 +38,7 @@ export class Fixture {
   }
 
   act(action: Action): number {
-    uint(action, this.#actions.some(choice => choice.id === 7) ? 7 : 6, 'action');
+    uint(action, Math.max(0, ...this.#actions.map(choice => choice.id)), 'action');
     return uint(this.#abi.dw_act(action), 2, 'action status');
   }
 
