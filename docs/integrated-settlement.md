@@ -60,6 +60,23 @@ disabled, and declining after an already accepted explanation is unavailable.
 An unselected refusal creates no memory or inferred insult. Checkpoints preserve
 the selected refusal and later acceptance; Restart clears both.
 
+### Offer one-credit compensation
+
+You begin with one fixture restitution credit; Mara is the town's authorized
+collector. **Offer compensation · 1 restitution credit, once** takes no fictional
+time. Mara accepts only after receiving her own witness correction (hour 6 routine,
+hour 3 fast). An early offer is unpaid dialogue: it consumes nothing and creates
+no payment record. Execution rechecks current funds, evidence and unpaid status.
+Successful payment transfers the credit once: player balance 0, collected balance 1.
+Later visits recall the actual receipt; repeated payment is disabled and inert.
+
+Payment and explanation are independent choices. Earlier refusal, accepted
+explanation and completed sale remain history. Payment neither accepts an
+explanation nor changes discussion-choice availability, reverses the sale, changes
+grain, repairs trust or informs other residents. This fixture credit has no trading
+or general inventory system. Checkpoints replay balances and the receipt alongside
+prior events; Restart restores the initial credit and clears the payment.
+
 For diagnosis, `/settlement-developer.html` runs the same fixture with the
 existing separate read-only developer panel, including causal records and
 dropped-trace count. It exposes information outside the player's perspective
@@ -137,6 +154,13 @@ understanding remain separate acceptance checks.
    her correction arrives. She should retain both the earlier declined discussion
    and later acceptance, without altering the sale or stock. Restart and accept
    an explanation without declining: Mara must not remember an unchosen refusal.
+
+9. Offer compensation before Mara's correction: no payment occurs. On each route,
+   wait for her own correction and pay once; player balance becomes 0 and collected
+   balance 1 without advancing time. Return to hear her receipt, then explain
+   separately. Repeat with explanation before payment and with prior declined
+   discussion. Save/reload pending and paid sessions; earlier history and the sale
+   remain. Restart restores the credit and Mara must not recall an unchosen payment.
 
 Record build, OS/browser, input method, focus, errors and actual speech when
 observed. Automated Wasm tests and HTTP loading do not establish browser focus,

@@ -55,6 +55,9 @@ pub struct Settlement {
     ration: Option<RecordId>,
     accepted_explanation: Option<RecordId>,
     declined_discussion: Option<RecordId>,
+    compensation: Option<RecordId>,
+    player_credit: u8,
+    collected_credit: u8,
     sent: bool,
     dialogue: String,
     journal: Vec<String>,
@@ -95,8 +98,11 @@ impl Settlement {
             ration: None,
             accepted_explanation: None,
             declined_discussion: None,
+            compensation: None,
+            player_credit: 1,
+            collected_credit: 0,
             sent: false,
-            dialogue: "Hour 1. The convoy has resumed with its grain intact. A driver's earlier report is still traveling. Choose how to send the witness's correction, then visit the settlement as time passes. News of grain is not grain in stock.".into(),
+            dialogue: "Hour 1. The convoy has resumed with its grain intact. A driver's earlier report is still traveling. Choose how to send the witness's correction, then visit the settlement as time passes. News of grain is not grain in stock. You hold one restitution credit; Mara is the town collector.".into(),
             journal: Vec::new(),
         }
     }
@@ -112,6 +118,7 @@ impl Settlement {
             6 | 7 => self.sent && self.time() < 8,
             8 => self.accepted_explanation.is_none(),
             9 => self.declined_discussion.is_none() && self.accepted_explanation.is_none(),
+            10 => self.compensation.is_none() && self.player_credit == 1,
             _ => false,
         }
     }
@@ -181,7 +188,12 @@ impl Settlement {
                 } else {
                     ""
                 };
-                self.learn(format!("Mara: {earlier}{message}"));
+                let payment = if self.compensation.is_some() {
+                    " I received your one restitution credit as town collector. Your balance is 0; collected balance is 1."
+                } else {
+                    ""
+                };
+                self.learn(format!("Mara: {earlier}{message}{payment}"));
             }
             6 => self.advance(),
             7 => {
@@ -209,6 +221,23 @@ impl Settlement {
                     "Player declined to discuss the convoy's release".into(),
                 ));
                 self.learn("You declined to discuss the convoy's release with Mara for now. You can return with an explanation later.".into());
+            }
+            10 => {
+                if knows(&self.core, MARA, self.correction) {
+                    self.compensation = Some(change(
+                        &mut self.core,
+                        MARA,
+                        self.correction,
+                        "Mara received one restitution credit as town collector",
+                        || {
+                            self.player_credit -= 1;
+                            self.collected_credit += 1;
+                        },
+                    ));
+                    self.learn("Mara: I received your one restitution credit as town collector. Your balance is 0; collected balance is 1. This payment does not accept your explanation or reverse any completed transaction. I still have no storehouse delivery notice.".into());
+                } else {
+                    self.learn("Mara: I cannot accept compensation before my witness correction arrives. No payment was made. You still hold one restitution credit.".into());
+                }
             }
             _ => unreachable!(),
         }
@@ -609,5 +638,76 @@ mod tests {
                 .contains("declined to discuss")
         );
         assert!(!unselected.core.perspective(MARA).records().iter().any(|record| matches!(&record.content, deedwake_core::Content::Observation(text) if text == "Player declined to discuss the convoy's release")));
+    }
+    #[test]
+    fn compensation_transfers_once_from_current_funds_and_received_evidence() {
+        for route in [1, 2] {
+            let mut scene = Settlement::new();
+            assert_eq!((scene.player_credit, scene.collected_credit), (1, 0));
+            let trace = scene.output(2);
+            assert_eq!(scene.act(10), 0);
+            assert_eq!(scene.output(2), trace);
+            assert!(scene.compensation.is_none());
+            assert_eq!(scene.act(route), 0);
+            while scene.time() < if route == 1 { 5 } else { 2 } {
+                scene.act(6);
+            }
+            // The quartermaster's receipt cannot authorize Mara's payment.
+            assert_eq!(scene.act(10), 0);
+            assert!(scene.compensation.is_none());
+            scene.act(6);
+            let at = scene.time();
+            assert!(scene.enabled(10));
+            scene.player_credit = 0;
+            let before = (scene.output(0), scene.output(1), scene.output(2));
+            assert_eq!(scene.act(10), 1);
+            assert_eq!((scene.output(0), scene.output(1), scene.output(2)), before);
+            assert!(scene.compensation.is_none());
+            assert_eq!(scene.collected_credit, 0);
+            scene.player_credit = 1;
+            scene.act(9);
+            assert_eq!(scene.act(10), 0);
+            assert_eq!(scene.time(), at);
+            assert_eq!((scene.player_credit, scene.collected_credit), (0, 1));
+            assert!(scene.accepted_explanation.is_none());
+            let receipt = scene.compensation.unwrap();
+            let view = scene.core.perspective(MARA);
+            let record = view.records().iter().find(|r| r.id == receipt).unwrap();
+            assert_eq!(record.source, MARA);
+            assert_eq!(record.time, u64::from(at));
+            let deedwake_core::Content::ConfirmedOutcome { action, .. } = &record.content else {
+                panic!("payment must be a confirmed outcome");
+            };
+            let action = scene.core.action(*action).unwrap();
+            assert_eq!(action.actor, MARA);
+            assert_eq!(action.proposal.causes, vec![scene.correction]);
+            assert_eq!(action.status, deedwake_core::Status::Confirmed(receipt));
+            for other in [DRIVER, WITNESS, QUARTERMASTER, MERCHANT] {
+                assert!(!knows(&scene.core, other, receipt));
+            }
+            scene.player_credit = 1; // Even replenished funds cannot pay twice.
+            let before = (scene.output(0), scene.output(1), scene.output(2));
+            assert_eq!(scene.act(10), 1);
+            assert_eq!((scene.output(0), scene.output(1), scene.output(2)), before);
+            scene.player_credit = 0;
+            let limits = deedwake_core::SnapshotLimits::default();
+            scene.core =
+                Core::from_snapshot(scene.core.snapshot(&limits).unwrap(), &limits).unwrap();
+            assert_eq!((scene.player_credit, scene.collected_credit), (0, 1));
+            scene.act(8);
+            scene.act(5);
+            let recall = scene.output(0).unwrap();
+            assert!(recall.contains("declined to discuss this earlier"));
+            assert!(recall.contains("accepted your explanation"));
+            assert!(recall.contains("received your one restitution credit"));
+            assert!(recall.contains("no storehouse delivery notice"));
+            scene.act(7);
+            assert_eq!(scene.town.completed_surcharges, u32::from(route == 1));
+            assert!(scene.town.goods_arrived);
+            scene.act(0);
+            assert_eq!((scene.player_credit, scene.collected_credit), (1, 0));
+            assert!(scene.compensation.is_none());
+            assert!(scene.enabled(10));
+        }
     }
 }

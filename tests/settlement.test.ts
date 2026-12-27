@@ -94,7 +94,7 @@ test('settlement checkpoints restore pending effects and completed history witho
     const otherBefore = convoy.snapshot();
     await assert.rejects(convoy.loadCheckpoint(new Blob([completed])), /different convoy condition/);
     assert.deepEqual(convoy.snapshot(), otherBefore);
-    const invalid = { ...JSON.parse(completed), actions: [route, 10] };
+    const invalid = { ...JSON.parse(completed), actions: [route, 11] };
     await assert.rejects(original.loadCheckpoint(new Blob([JSON.stringify(invalid)])), /Invalid checkpoint actions/);
     const unsuccessful = { ...JSON.parse(completed), actions: [6] };
     await assert.rejects(original.loadCheckpoint(new Blob([JSON.stringify(unsuccessful)])), /unsuccessful command/);
@@ -281,7 +281,7 @@ test('new settlement choices do not expand legacy fixture or checkpoint command 
     const scene = new Convoy(instance, condition);
     const before = scene.snapshot();
     const session = await CheckpointSession.fromBytes(bytes, condition);
-    for (const action of [8, 9] as const) {
+    for (const action of [8, 9, 10] as const) {
       assert.throws(() => scene.act(action), /Invalid Wasm action/);
       assert.deepEqual(scene.snapshot(), before);
       const forged = { ...JSON.parse(session.saveCheckpoint()), actions: [action] };
@@ -296,14 +296,14 @@ test('new settlement choices do not expand legacy fixture or checkpoint command 
     const { instance } = await WebAssembly.instantiate(bytes, {});
     const scene = create(instance);
     const before = scene.snapshot();
-    for (const action of [8, 9] as const) assert.throws(() => scene.act(action), /Invalid Wasm action/);
+    for (const action of [8, 9, 10] as const) assert.throws(() => scene.act(action), /Invalid Wasm action/);
     assert.deepEqual(scene.snapshot(), before);
   }
   const repairBytes = await readFile(new URL('../target/wasm32-unknown-unknown/release/deedwake_repair_web.wasm', import.meta.url));
   const { instance } = await WebAssembly.instantiate(repairBytes, {});
   const repair = new Repair(instance);
   const before = repair.snapshot();
-  for (const action of [8, 9] as const) assert.throws(() => repair.act(action), /Invalid Wasm action/);
+  for (const action of [8, 9, 10] as const) assert.throws(() => repair.act(action), /Invalid Wasm action/);
   assert.deepEqual(repair.snapshot(), before);
 });
 
@@ -367,5 +367,74 @@ test('checkpoint replay retains a selected refusal before later acceptance and r
     assert.deepEqual(restored.snapshot(), before);
     assert.equal(restored.developerTrace(), trace);
     assert.match(act(restored, 4).dialogue, route === 1 ? /sale remains/ : /no surcharge sale/);
+  }
+});
+
+test('compensation pays once only after Mara receives evidence and preserves independent choices', async () => {
+  for (const route of [1, 2] as const) {
+    for (const explainFirst of [false, true]) {
+      const { scene } = await fresh();
+      assert.match(scene.snapshot().dialogue, /one restitution credit/);
+      const trace = scene.developerTrace();
+      assert.match(act(scene, 10).dialogue, /No payment was made/);
+      assert.equal(scene.developerTrace(), trace);
+      act(scene, route, 9);
+      for (let hour = 1; hour < (route === 1 ? 5 : 2); hour++) act(scene, 6);
+      assert.match(act(scene, 10).dialogue, /No payment was made/);
+      act(scene, 6);
+      const time = scene.snapshot().time;
+      const before = scene.snapshot();
+      if (explainFirst) act(scene, 8);
+      const paid = act(scene, 10);
+      assert.equal(paid.time, time);
+      assert.match(paid.dialogue, /balance is 0; collected balance is 1/);
+      assert.equal(paid.choices.find(c => c.id === 10)?.enabled, false);
+      assert.equal(paid.choices.find(c => c.id === 8)?.enabled, !explainFirst);
+      const paidTrace = scene.developerTrace();
+      assert.equal(scene.act(10), 1);
+      assert.deepEqual(scene.snapshot(), paid);
+      assert.equal(scene.developerTrace(), paidTrace);
+      if (!explainFirst) act(scene, 8);
+      const recall = act(scene, 5);
+      assert.match(recall.dialogue, /declined to discuss.*accepted your explanation.*received your one restitution credit/);
+      assert.match(recall.dialogue, /no storehouse delivery notice/);
+      assert.ok(recall.journal.includes(before.dialogue));
+      act(scene, 7);
+      assert.match(act(scene, 4).dialogue, route === 1 ? /sale remains/ : /no surcharge sale/);
+      assert.doesNotMatch(scene.snapshot().dialogue, /restitution/);
+      assert.match(act(scene, 3).dialogue, /entered stock/);
+      assert.doesNotMatch(scene.snapshot().dialogue, /restitution/);
+      const reset = act(scene, 0);
+      assert.equal(reset.choices.find(c => c.id === 10)?.enabled, true);
+      assert.equal(reset.journal.length, 0);
+      assert.doesNotMatch(act(scene, 5).dialogue, /received your one restitution credit/);
+    }
+  }
+});
+
+test('compensation pending and completed replay is exact and duplicate restore is atomic', async () => {
+  for (const route of [1, 2] as const) {
+    const original = await CheckpointSession.fromBytes(bytes, 'settlement');
+    act(original, route, 9, 10);
+    const pending = original.saveCheckpoint();
+    const restored = await CheckpointSession.fromBytes(bytes, 'settlement');
+    await restored.loadCheckpoint(new Blob([pending]));
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    assert.equal(restored.developerTrace(), original.developerTrace());
+    for (const session of [original, restored]) act(session, 7, 10, 8, 5);
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    assert.equal(restored.developerTrace(), original.developerTrace());
+    const completed = original.saveCheckpoint();
+    act(restored, 0);
+    await restored.loadCheckpoint(new Blob([completed]));
+    assert.deepEqual(restored.snapshot(), original.snapshot());
+    assert.equal(restored.developerTrace(), original.developerTrace());
+    const before = restored.snapshot(), trace = restored.developerTrace();
+    const duplicate = { ...JSON.parse(completed), actions: [route, 7, 10, 10] };
+    await assert.rejects(restored.loadCheckpoint(new Blob([JSON.stringify(duplicate)])), /unsuccessful command/);
+    assert.deepEqual(restored.snapshot(), before);
+    assert.equal(restored.developerTrace(), trace);
+    act(restored, 0, route, 7, 5);
+    assert.doesNotMatch(restored.snapshot().dialogue, /received your one restitution credit/);
   }
 });

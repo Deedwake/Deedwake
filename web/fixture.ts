@@ -1,4 +1,4 @@
-export type Action = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type Action = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type Choice = { readonly id: Exclude<Action, 0>; readonly label: string };
 type Abi = {
   dw_version(): number;
