@@ -54,6 +54,7 @@ pub struct Settlement {
     correction: RecordId,
     ration: Option<RecordId>,
     accepted_explanation: Option<RecordId>,
+    declined_discussion: Option<RecordId>,
     sent: bool,
     dialogue: String,
     journal: Vec<String>,
@@ -93,6 +94,7 @@ impl Settlement {
             correction,
             ration: None,
             accepted_explanation: None,
+            declined_discussion: None,
             sent: false,
             dialogue: "Hour 1. The convoy has resumed with its grain intact. A driver's earlier report is still traveling. Choose how to send the witness's correction, then visit the settlement as time passes. News of grain is not grain in stock.".into(),
             journal: Vec::new(),
@@ -109,6 +111,7 @@ impl Settlement {
             1 | 2 => !self.sent,
             6 | 7 => self.sent && self.time() < 8,
             8 => self.accepted_explanation.is_none(),
+            9 => self.declined_discussion.is_none() && self.accepted_explanation.is_none(),
             _ => false,
         }
     }
@@ -173,7 +176,12 @@ impl Settlement {
                 } else {
                     "No convoy message has reached me. I do not know whether the grain is on its way."
                 };
-                self.learn(format!("Mara: {message}"));
+                let earlier = if self.declined_discussion.is_some() {
+                    "You declined to discuss this earlier. "
+                } else {
+                    ""
+                };
+                self.learn(format!("Mara: {earlier}{message}"));
             }
             6 => self.advance(),
             7 => {
@@ -194,6 +202,13 @@ impl Settlement {
                 } else {
                     self.learn("Mara: I hear your explanation, but I have not received the witness's correction. I cannot accept it on your word alone.".into());
                 }
+            }
+            9 => {
+                self.declined_discussion = Some(self.core.observe(
+                    MARA,
+                    "Player declined to discuss the convoy's release".into(),
+                ));
+                self.learn("You declined to discuss the convoy's release with Mara for now. You can return with an explanation later.".into());
             }
             _ => unreachable!(),
         }
@@ -506,5 +521,93 @@ mod tests {
             assert!(scene.accepted_explanation.is_none());
             assert!(scene.enabled(8));
         }
+    }
+
+    #[test]
+    fn only_an_explicit_decline_becomes_maras_memory_and_later_acceptance_keeps_it() {
+        for route in [1, 2] {
+            let mut scene = Settlement::new();
+            assert!(scene.declined_discussion.is_none());
+            assert_eq!(scene.act(route), 0);
+            let town = scene.town;
+            assert_eq!(scene.act(9), 0);
+            assert_eq!(scene.time(), 1);
+            assert_eq!(scene.town, town);
+            let refusal = scene.declined_discussion.unwrap();
+            let record = scene.core.record(refusal).unwrap();
+            assert_eq!(record.source, MARA);
+            assert_eq!(record.time, 1);
+            assert!(
+                matches!(&record.content, deedwake_core::Content::Observation(text) if text == "Player declined to discuss the convoy's release")
+            );
+            assert!(knows(&scene.core, MARA, refusal));
+            for other in [QUARTERMASTER, MERCHANT, WITNESS, DRIVER] {
+                assert!(!knows(&scene.core, other, refusal));
+            }
+            assert!(!scene.enabled(9));
+            assert!(scene.enabled(8));
+            let before = (scene.output(0), scene.output(1), scene.output(2));
+            assert_eq!(scene.act(9), 1);
+            assert_eq!((scene.output(0), scene.output(1), scene.output(2)), before);
+            assert_eq!(scene.act(8), 0);
+            assert!(scene.accepted_explanation.is_none());
+            assert_eq!(scene.act(7), 0);
+            assert_eq!(scene.act(5), 0);
+            assert!(
+                scene
+                    .output(0)
+                    .unwrap()
+                    .contains("You declined to discuss this earlier")
+            );
+            assert!(scene.enabled(8));
+            assert_eq!(scene.act(8), 0);
+            let accepted = scene.accepted_explanation.unwrap();
+            assert!(knows(&scene.core, MARA, refusal));
+            let perspective = scene.core.perspective(MARA);
+            let position = |id| {
+                perspective
+                    .records()
+                    .iter()
+                    .position(|record| record.id == id)
+                    .unwrap()
+            };
+            assert!(position(refusal) < position(accepted));
+            assert_eq!(scene.act(5), 0);
+            let recall = scene.output(0).unwrap();
+            assert!(recall.contains("You declined to discuss this earlier"));
+            assert!(recall.contains("I accepted your explanation"));
+            assert!(recall.contains("no storehouse delivery notice"));
+            assert_eq!(scene.town.completed_surcharges, u32::from(route == 1));
+            assert_eq!(scene.act(0), 0);
+            assert!(scene.declined_discussion.is_none());
+            assert!(scene.enabled(9));
+        }
+        let mut unselected = Settlement::new();
+        for action in [2, 7, 8] {
+            assert_eq!(unselected.act(action), 0);
+        }
+        assert!(unselected.declined_discussion.is_none());
+        let before = (
+            unselected.output(0),
+            unselected.output(1),
+            unselected.output(2),
+        );
+        assert_eq!(unselected.act(9), 1);
+        assert_eq!(
+            (
+                unselected.output(0),
+                unselected.output(1),
+                unselected.output(2)
+            ),
+            before
+        );
+        assert_eq!(unselected.act(5), 0);
+        assert!(
+            !unselected
+                .output(0)
+                .unwrap()
+                .contains("declined to discuss")
+        );
+        assert!(!unselected.core.perspective(MARA).records().iter().any(|record| matches!(&record.content, deedwake_core::Content::Observation(text) if text == "Player declined to discuss the convoy's release")));
     }
 }

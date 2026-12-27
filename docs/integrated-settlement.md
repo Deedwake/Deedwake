@@ -51,6 +51,15 @@ compensation, reverse a completed sale, or give Mara a storehouse delivery
 notice. This is the roadmap's bounded explanation choice, not a complete
 relationship system. Restart clears the acknowledgement.
 
+Alternatively, **Decline discussion · can return later** records the player's
+actual refusal to discuss the release in Mara's own memory. It takes no time,
+adds no hostility or trust penalty, and leaves the explanation choice available.
+Later visits recall the refusal alongside what Mara actually knows. If she later
+accepts an explanation, both events remain history. Repeating the decline is
+disabled, and declining after an already accepted explanation is unavailable.
+An unselected refusal creates no memory or inferred insult. Checkpoints preserve
+the selected refusal and later acceptance; Restart clears both.
+
 For diagnosis, `/settlement-developer.html` runs the same fixture with the
 existing separate read-only developer panel, including causal records and
 dropped-trace count. It exposes information outside the player's perspective
@@ -123,6 +132,11 @@ understanding remain separate acceptance checks.
    Save/reload both the pending request history and accepted session. The earlier
    refusal and sale remain, acceptance cannot be repeated, and Mara still has no
    storehouse delivery notice. Check keyboard focus and actual speech separately.
+8. Decline discussion before explaining. Return to Mara: she recalls that actual
+   choice, but still has only her received news. Save/reload, then explain after
+   her correction arrives. She should retain both the earlier declined discussion
+   and later acceptance, without altering the sale or stock. Restart and accept
+   an explanation without declining: Mara must not remember an unchosen refusal.
 
 Record build, OS/browser, input method, focus, errors and actual speech when
 observed. Automated Wasm tests and HTTP loading do not establish browser focus,
